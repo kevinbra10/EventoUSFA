@@ -7,26 +7,91 @@
   <title>Catálogo de eventos · EventosUSFA</title>
 </head>
 <body>
-  <header>
-    <p>EventosUSFA</p>
+  <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-badge" aria-hidden="true">USFA</span>
+      <div>
+        <p class="brand-title">EventosUSFA</p>
+        <p class="brand-subtitle">Agenda Académica y Tecnológica · PPS-320</p>
+      </div>
+    </div>
+    <nav aria-label="Navegación principal">
+      <a href="index.html" aria-current="page">Catálogo</a>
+      <a href="evento.html">Evento destacado</a>
+    </nav>
   </header>
-  <nav aria-label="Navegación principal">
-    <a href="index.html">Catálogo</a>
-    <a href="evento.html">Detalle del evento</a>
-  </nav>
-  <main>
-    <h1>Eventos recomendados</h1>
+
+  <main id="contenido-principal">
+    <section class="hero" aria-labelledby="titulo-principal">
+      <span class="pill">Semestre II · Datos ficticios</span>
+      <h1 id="titulo-principal">Eventos recomendados</h1>
+      <p class="hero-lead">
+        Explora talleres, ferias y charlas abiertas para estudiantes de Ingeniería de Sistemas.
+      </p>
+    </section>
+
     <section aria-labelledby="proximos">
-      <h2 id="proximos">Próximos eventos</h2>
-      <article>
-        <h3>Feria de Tecnología</h3>
-        <p>15 de diciembre · Auditorio principal</p>
-        <a href="evento.html">Ver detalle del evento</a>
-      </article>
+      <div class="section-head">
+        <h2 id="proximos">Próximos eventos</h2>
+        <p class="section-meta">3 actividades programadas</p>
+      </div>
+
+      <div class="eventos-grid">
+        <article class="evento-card">
+          <div class="card-top">
+            <span class="tag tag-tech">Tecnología</span>
+            <time datetime="2026-12-15">15 dic</time>
+          </div>
+          <h3>Feria de Tecnología</h3>
+          <p class="card-desc">
+            Exposición de prototipos web, robótica y soluciones de software desarrolladas por estudiantes.
+          </p>
+          <ul class="card-meta">
+            <li><strong>Lugar:</strong> Auditorio principal</li>
+            <li><strong>Acceso:</strong> Entrada gratuita</li>
+          </ul>
+          <a class="btn-link" href="evento.html">Ver detalle del evento</a>
+        </article>
+
+        <article class="evento-card">
+          <div class="card-top">
+            <span class="tag tag-workshop">Taller</span>
+            <time datetime="2026-12-18">18 dic</time>
+          </div>
+          <h3>Diseño Web Adaptable y CSS3</h3>
+          <p class="card-desc">
+            Laboratorio práctico sobre CSS Grid, Flexbox, accesibilidad por teclado y pruebas en múltiples viewports.
+          </p>
+          <ul class="card-meta">
+            <li><strong>Lugar:</strong> Laboratorio de Cómputo 2</li>
+            <li><strong>Acceso:</strong> Cupo libre (ficticio)</li>
+          </ul>
+          <a class="btn-link" href="evento.html">Ver detalle del evento</a>
+        </article>
+
+        <article class="evento-card">
+          <div class="card-top">
+            <span class="tag tag-talk">Conferencia</span>
+            <time datetime="2026-12-21">21 dic</time>
+          </div>
+          <h3>Flujos Colaborativos con Git</h3>
+          <p class="card-desc">
+            Buenas prácticas de control de versiones, commits limpios y despliegue estático reproducible.
+          </p>
+          <ul class="card-meta">
+            <li><strong>Lugar:</strong> Aula Magna B</li>
+            <li><strong>Acceso:</strong> Entrada gratuita</li>
+          </ul>
+          <a class="btn-link" href="evento.html">Ver detalle del evento</a>
+        </article>
+      </div>
     </section>
   </main>
-  <footer>
-    <p>Proyecto de práctica con datos ficticios.</p>
+
+  <footer class="site-footer">
+    <p>EventosUSFA · Proyecto de práctica con datos ficticios para PPS-320.</p>
   </footer>
 </body>
 </html>
