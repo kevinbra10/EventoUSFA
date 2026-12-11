@@ -1,0 +1,14 @@
+
+spa_mia/
+api_archivos/
+/package-lock.json
+.env
+node_modules/
+vendor/
+
+spa_mia/
+api_archivos/
+/package-lock.json
+.env
+node_modules/
+vendor/
