@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import EventForm from './components/EventForm.vue'
 import { api } from './services/api.js'
 
 const events = ref([])
@@ -136,24 +137,10 @@ async function submit() {
   </main>
 
   <div v-if="panel" class="overlay" @keydown.esc="panel = null">
-    <form class="box" @submit.prevent="submit">
-      <template v-if="panel.type === 'form'">
-        <h2>{{ panel.event ? 'Editar evento' : 'Crear evento' }}</h2>
-        <label>Título <input v-model="form.title" required maxlength="120"></label>
-        <label>Descripción <textarea v-model="form.description" rows="3"></textarea></label>
-        <label>Fecha <input v-model="form.event_date" type="date" required></label>
-        <label>Lugar
-          <select v-model="form.lugar_id" required>
-            <option v-for="l in catalog.lugares" :key="l.id" :value="l.id">{{ l.nombre }} ({{ l.capacidad }})</option>
-          </select>
-        </label>
-        <label>Categoría
-          <select v-model="form.categoria_id" required>
-            <option v-for="c in catalog.categorias" :key="c.id" :value="c.id">{{ c.nombre }}</option>
-          </select>
-        </label>
-      </template>
-      <template v-else-if="panel.type === 'login' || panel.type === 'register'">
+    <EventForm v-if="panel.type === 'form'" :event="panel.event" :lugares="catalog.lugares" :categorias="catalog.categorias"
+      @saved="(m) => { notice = m; panel = null; load() }" @cancel="panel = null" />
+    <form v-else class="box" @submit.prevent="submit">
+      <template v-if="panel.type === 'login' || panel.type === 'register'">
         <h2>{{ panel.type === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h2>
         <label v-if="panel.type === 'register'">Nombre <input v-model="form.name" required></label>
         <label>Correo <input v-model="form.email" type="email" required></label>
@@ -205,4 +192,6 @@ label { display: grid; gap: .3rem; margin-bottom: .8rem; font-weight: 600; }
 .fade-enter-active, .fade-leave-active { transition: opacity .15s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.field-error { display: block; min-height: 1.1rem; margin-bottom: .5rem; color: #b3261e; font-weight: 500; }
+[aria-invalid='true'] { border-color: #b3261e; background: #fff6f5; }
 </style>

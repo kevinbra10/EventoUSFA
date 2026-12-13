@@ -21,4 +21,20 @@ class StoreEventRequest extends FormRequest
             'categoria_id' => ['required', 'integer', 'exists:categorias,id'],
         ];
     }
+
+    public function messages(): array
+    {
+        return [
+            'required' => 'El campo :attribute es obligatorio.',
+            'max' => 'El campo :attribute no puede superar :max caracteres.',
+            'date_format' => 'El campo :attribute debe tener formato año-mes-día.',
+            'exists' => 'Elige una opción válida en :attribute.',
+            'integer' => 'Elige una opción válida en :attribute.',
+        ];
+    }
+
+    public function attributes(): array
+    {
+        return ['title' => 'título', 'description' => 'descripción', 'event_date' => 'fecha', 'lugar_id' => 'lugar', 'categoria_id' => 'categoría'];
+    }
 }
