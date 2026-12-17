@@ -1,37 +1,74 @@
 <script setup>
-defineProps(['months', 'loading', 'error', 'user', 'today'])
-defineEmits(['join', 'open', 'retry'])
-const parse = (d) => new Date(`${d}T00:00:00`)
-const format = (d, options) => parse(d).toLocaleDateString('es-BO', options)
+import { computed, ref } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import EventCard from '../components/EventCard.vue'
+import { fmt, has, load, state, today } from '../store.js'
+
+const route = useRoute()
+const tab = computed(() => route.name)
+const search = ref('')
+const category = ref('')
+
+const upcoming = computed(() => state.events.filter((e) => e.event_date >= today))
+const stats = computed(() => ({
+  proximos: upcoming.value.length,
+  cupos: upcoming.value.reduce((n, e) => n + Math.max(0, e.capacidad - e.inscritos), 0),
+  mios: state.events.filter((e) => e.inscrito && e.event_date >= today).length,
+}))
+const groups = computed(() => {
+  const past = tab.value === 'pasados'
+  let list = state.events.filter((e) => (tab.value === 'mios' ? e.inscrito : (e.event_date < today) === past))
+  if (past) list = [...list].reverse()
+  list = list.filter((e) => (!category.value || e.categoria_id === category.value) && e.title.toLowerCase().includes(search.value.toLowerCase()))
+  const map = new Map()
+  for (const e of list) {
+    const key = fmt(e.event_date, { month: 'long', year: 'numeric' })
+    map.set(key, [...(map.get(key) ?? []), e])
+  }
+  return [...map].map(([label, items]) => ({ label, items }))
+})
+const empty = computed(() => ({
+  proximos: 'No hay eventos próximos con ese filtro.',
+  pasados: 'Todavía no hay eventos pasados.',
+  mios: 'Aún no te has inscrito en ningún evento.',
+})[tab.value])
 </script>
 
 <template>
   <div>
-    <p v-if="loading" role="status">Cargando eventos…</p>
-    <div v-else-if="error" role="alert" class="box bad">{{ error }} <button @click="$emit('retry')">Volver a intentar</button></div>
-    <p v-else-if="!Object.keys(months).length">No hay eventos para mostrar.</p>
-    <section v-for="(list, month) in months" v-else :key="month">
-      <h2>{{ month }}</h2>
-      <div class="grid">
-        <article v-for="e in list" :key="e.id" class="box card">
-          <p class="date"><strong>{{ parse(e.event_date).getDate() }}</strong> {{ format(e.event_date, { weekday: 'long' }) }}</p>
-          <span class="tag">{{ e.category }}</span>
-          <h3>{{ e.title }}</h3>
-          <p>{{ e.description }}</p>
-          <p><b>Lugar:</b> {{ e.location }}</p>
-          <progress :value="e.inscritos" :max="e.capacidad" aria-label="Cupos ocupados"></progress>
-          <small>{{ e.inscritos }} de {{ e.capacidad }} cupos ocupados</small>
-          <div class="actions">
-            <template v-if="e.event_date >= today">
-              <button v-if="user" :disabled="!e.inscrito && e.inscritos >= e.capacidad" @click="$emit('join', e)">{{ e.inscrito ? 'Cancelar inscripción' : 'Inscribirse' }}</button>
-              <button v-else @click="$emit('open', 'login')">Inicia sesión para inscribirte</button>
-            </template>
-            <span v-else>Evento finalizado</span>
-            <button v-if="e.puede_gestionar" class="plain" @click="$emit('open', 'form', e)">Editar</button>
-            <button v-if="e.puede_gestionar" class="plain" @click="$emit('open', 'delete', e)">Eliminar</button>
-          </div>
-        </article>
-      </div>
+    <section v-if="!state.user && tab === 'proximos'" class="how" aria-label="Cómo funciona">
+      <div><b>1</b><span>Crea tu cuenta gratis</span></div>
+      <div><b>2</b><span>Elige un evento de la agenda</span></div>
+      <div><b>3</b><span>Inscríbete con un clic</span></div>
+      <RouterLink class="btn" to="/cuenta">Empezar</RouterLink>
+    </section>
+
+    <section class="stats">
+      <div><strong>{{ stats.proximos }}</strong>eventos próximos</div>
+      <div><strong>{{ stats.cupos }}</strong>cupos disponibles</div>
+      <div v-if="state.user"><strong>{{ stats.mios }}</strong>tus inscripciones</div>
+    </section>
+
+    <div class="filters">
+      <input v-model="search" type="search" placeholder="Buscar por nombre" aria-label="Buscar evento">
+      <select v-model="category" aria-label="Filtrar por categoría">
+        <option value="">Todas las categorías</option>
+        <option v-for="c in state.catalog.categorias" :key="c.id" :value="c.id">{{ c.nombre }}</option>
+      </select>
+    </div>
+
+    <div v-if="state.loading" class="grid"><div v-for="n in 3" :key="n" class="card skeleton"></div></div>
+    <div v-else-if="state.error" role="alert" class="alert">{{ state.error }} <button @click="load">Volver a intentar</button></div>
+    <div v-else-if="!groups.length" class="empty">
+      <p>{{ empty }}</p>
+      <RouterLink v-if="tab === 'mios'" class="btn" to="/">Ver eventos próximos</RouterLink>
+      <button v-else-if="tab === 'proximos' && has('administrador', 'organizador')" @click="state.panel = { type: 'form' }">Crear el primero</button>
+    </div>
+    <section v-for="g in groups" v-else :key="g.label">
+      <h2 class="month">{{ g.label }}</h2>
+      <TransitionGroup name="list" tag="div" class="grid">
+        <EventCard v-for="(e, i) in g.items" :key="e.id" :event="e" :style="{ '--i': i }" />
+      </TransitionGroup>
     </section>
   </div>
 </template>

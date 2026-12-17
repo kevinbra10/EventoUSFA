@@ -1,197 +1,151 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
 import EventForm from './components/EventForm.vue'
 import { api } from './services/api.js'
+import { act, has, load, logout, start, state, toast } from './store.js'
 
-const events = ref([])
-const catalog = ref({ lugares: [], categorias: [] })
-const loading = ref(true)
-const error = ref('')
-const notice = ref('')
-const search = ref('')
-const category = ref('')
-const panel = ref(null) // { type: 'form' | 'join' | 'delete', event }
-const form = reactive({})
-const user = ref(null)
-const route = useRoute()
 const router = useRouter()
-const tab = computed(() => route.name)
-const users = ref([])
-const today = new Date().toLocaleDateString('en-CA')
-const has = (...r) => user.value?.roles.some((x) => r.includes(x))
-
-async function act(fn) {
-  try { await fn(); await load() } catch (e) { notice.value = e.message }
+onMounted(start)
+const rol = computed(() => (has('administrador') ? 'Administrador' : has('organizador') ? 'Organizador' : 'Estudiante'))
+const subtitle = computed(() => !state.user
+  ? 'Descubre, inscríbete y organiza eventos universitarios.'
+  : has('administrador', 'organizador')
+    ? 'Publica un evento y revisa quién se inscribió en “Mis eventos”.'
+    : 'Explora los eventos próximos e inscríbete con un clic.')
+async function leave() { await logout(); router.push('/') }
+async function remove() {
+  const e = state.panel.event
+  state.panel = null
+  await act(() => api(`/events/${e.id}`, 'DELETE'), 'Evento eliminado.')
 }
-const join = (e) => act(() => api(`/events/${e.id}/registros`, e.inscrito ? 'DELETE' : 'POST'))
-const promote = (u) => act(async () => { await api(`/usuarios/${u.id}/organizador`, 'POST'); await showUsers() })
-async function showUsers() { users.value = await api('/usuarios') }
-const logout = () => act(async () => { await api('/logout', 'POST'); localStorage.removeItem('token'); user.value = null; router.push('/') })
-const formError = ref('')
-
-async function load() {
-  error.value = ''
-  try {
-    const [list, cat] = await Promise.all([api('/events'), api('/catalogos')])
-    events.value = list.data
-    catalog.value = cat
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    loading.value = false
-  }
-}
-onMounted(async () => {
-  if (localStorage.token) user.value = await api('/me').catch(() => (localStorage.removeItem('token'), null))
-  load()
-})
-
-const parse = (d) => new Date(`${d}T00:00:00`)
-const format = (d, options) => parse(d).toLocaleDateString('es-BO', options)
-const months = computed(() => {
-  const groups = {}
-  const past = tab.value === 'pasados'
-  const sorted = past ? [...events.value].reverse() : events.value
-  for (const e of sorted) {
-    if (tab.value === 'mios' ? !e.inscrito : (e.event_date < today) !== past) continue
-    if (category.value && e.categoria_id !== category.value) continue
-    if (!e.title.toLowerCase().includes(search.value.toLowerCase())) continue
-    const key = format(e.event_date, { month: 'long', year: 'numeric' })
-    ;(groups[key] ||= []).push(e)
-  }
-  return groups
-})
-
-watch([tab, user], () => { if (tab.value === 'usuarios' && has('administrador')) act(showUsers) })
-const viewProps = computed(() => tab.value === 'usuarios'
-  ? { users: users.value }
-  : { months: months.value, loading: loading.value, error: error.value, user: user.value, today })
-
-function open(type, event = null) {
-  for (const key of Object.keys(form)) delete form[key]
-  if (type === 'form') {
-    Object.assign(form, event ?? { title: '', description: '', event_date: '', lugar_id: '', categoria_id: '' })
-  }
-  if (type === 'login' || type === 'register') Object.assign(form, { name: '', email: '', password: '' })
-  formError.value = ''
-  notice.value = ''
-  panel.value = { type, event }
-}
-
-async function submit() {
-  const { type, event } = panel.value
-  try {
-    if (type === 'login' || type === 'register') {
-      const session = await api(`/${type}`, 'POST', form)
-      localStorage.token = session.token
-      user.value = session.user
-    } else if (type === 'delete') await api(`/events/${event.id}`, 'DELETE')
-    else await api(event ? `/events/${event.id}` : '/events', event ? 'PATCH' : 'POST', form)
-    notice.value = { login: 'Sesión iniciada.', register: 'Cuenta creada.', delete: 'Evento eliminado.', form: 'Evento guardado.' }[type]
-    panel.value = null
-    await load()
-  } catch (e) {
-    formError.value = e.message
-  }
-}
+function saved(message) { state.panel = null; toast(message); load() }
 </script>
 
 <template>
   <header>
-    <div class="wrap">
-      <div><h1>Eventos USFA</h1><p>Agenda académica y tecnológica</p></div>
+    <div class="wrap top">
+      <RouterLink to="/" class="brand">Eventos<span>USFA</span></RouterLink>
       <div class="actions">
-        <template v-if="user">
-          <span>{{ user.name }}</span>
-          <button v-if="has('administrador', 'organizador')" class="gold" @click="open('form')">Crear evento</button>
-          <button @click="logout">Cerrar sesión</button>
+        <template v-if="state.user">
+          <span class="who">{{ state.user.name }} <small>{{ rol }}</small></span>
+          <button v-if="has('administrador', 'organizador')" @click="state.panel = { type: 'form' }">Crear evento</button>
+          <button class="ghost" @click="leave">Cerrar sesión</button>
         </template>
         <template v-else>
-          <button class="gold" @click="open('login')">Iniciar sesión</button>
-          <button @click="open('register')">Crear cuenta</button>
+          <RouterLink class="btn" to="/cuenta">Crear cuenta o entrar</RouterLink>
         </template>
       </div>
     </div>
+    <div class="wrap hero">
+      <h1>Tu agenda universitaria</h1>
+      <p>{{ subtitle }}</p>
+    </div>
   </header>
+
   <main class="wrap">
     <nav class="tabs" aria-label="Secciones">
       <RouterLink to="/">Próximos</RouterLink>
       <RouterLink to="/pasados">Pasados</RouterLink>
-      <RouterLink v-if="user" to="/mis-inscripciones">Mis inscripciones</RouterLink>
+      <RouterLink v-if="state.user" to="/mis-inscripciones">Mis inscripciones</RouterLink>
+      <RouterLink v-if="has('administrador', 'organizador')" to="/mis-eventos">Mis eventos</RouterLink>
       <RouterLink v-if="has('administrador')" to="/usuarios">Usuarios</RouterLink>
+      <RouterLink v-if="!state.user" to="/cuenta" class="accent">Crear cuenta</RouterLink>
     </nav>
-    <div v-if="tab !== 'usuarios'" class="filters">
-      <input v-model="search" type="search" placeholder="Buscar evento" aria-label="Buscar evento">
-      <select v-model="category" aria-label="Categoría">
-        <option value="">Todas las categorías</option>
-        <option v-for="c in catalog.categorias" :key="c.id" :value="c.id">{{ c.nombre }}</option>
-      </select>
-    </div>
-    <p v-if="notice" role="status" class="box ok">{{ notice }}</p>
-    <RouterView v-slot="{ Component }">
-      <Transition name="fade" mode="out-in">
-        <component :is="Component" :key="$route.path" v-bind="viewProps" @join="join" @open="open" @retry="load" @promote="promote" />
-      </Transition>
+    <RouterView v-slot="{ Component, route }">
+      <Transition name="page" mode="out-in"><component :is="Component" :key="route.name === 'proximos' || route.name === 'pasados' || route.name === 'mios' ? 'eventos-' + String(route.name) : route.path" /></Transition>
     </RouterView>
   </main>
 
-  <div v-if="panel" class="overlay" @keydown.esc="panel = null">
-    <EventForm v-if="panel.type === 'form'" :event="panel.event" :lugares="catalog.lugares" :categorias="catalog.categorias"
-      @saved="(m) => { notice = m; panel = null; load() }" @cancel="panel = null" />
-    <form v-else class="box" @submit.prevent="submit">
-      <template v-if="panel.type === 'login' || panel.type === 'register'">
-        <h2>{{ panel.type === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h2>
-        <label v-if="panel.type === 'register'">Nombre <input v-model="form.name" required></label>
-        <label>Correo <input v-model="form.email" type="email" required></label>
-        <label>Contraseña <input v-model="form.password" type="password" required minlength="8"></label>
-      </template>
-      <h2 v-else>¿Eliminar “{{ panel.event.title }}”?</h2>
-      <p v-if="formError" role="alert" class="box bad">{{ formError }}</p>
-      <div class="actions">
-        <button type="submit">{{ { form: 'Guardar', login: 'Entrar', register: 'Registrarme', delete: 'Eliminar' }[panel.type] }}</button>
-        <button type="button" class="plain" @click="panel = null">Cancelar</button>
+  <Transition name="fade">
+    <div v-if="state.panel" class="overlay" @click.self="state.panel = null">
+      <EventForm v-if="state.panel.type === 'form'" :event="state.panel.event" @saved="saved" @cancel="state.panel = null" />
+      <div v-else class="panel" role="alertdialog" aria-labelledby="del-title">
+        <h2 id="del-title">¿Eliminar “{{ state.panel.event.title }}”?</h2>
+        <p class="muted">Se borrarán también las inscripciones. Esta acción no se puede deshacer.</p>
+        <div class="actions"><button class="danger-solid" @click="remove">Sí, eliminar</button><button class="ghost" @click="state.panel = null">Cancelar</button></div>
       </div>
-    </form>
-  </div>
+    </div>
+  </Transition>
+
+  <Transition name="toast">
+    <div v-if="state.toast" class="toast" :class="state.toastKind" role="status">{{ state.toast }}</div>
+  </Transition>
 </template>
 
 <style>
-:root { --ink: #101a33; --blue: #2446c8; --gold: #ffc533; --line: #e3e8f4; }
-body { margin: 0; font-family: Inter, 'Segoe UI', system-ui, sans-serif; background: #f5f7fd; color: var(--ink); }
-.wrap { max-width: 72rem; margin: 0 auto; padding: 1.25rem; }
-header { background: linear-gradient(120deg, #0d1b4c, #2446c8 70%, #4f6ff0); color: #fff; }
-header .wrap { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; padding-block: 3rem; }
-header h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.2rem); letter-spacing: -.03em; }
-h2::first-letter { text-transform: uppercase; }
-.tabs, .filters, .actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+:root { --card: rgba(20, 12, 15, .78); --text: #f6f1f1; --muted: #cdbfc1; --red: #d91f2e; --red2: #ff5a66; --line: rgba(255, 255, 255, .16); }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, 'Segoe UI', system-ui, sans-serif; color: var(--text); background: #0a0507; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(#0a050788, #0a0507d9), url('/fondo.jpg') center / cover no-repeat; }
+#app { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; text-align: left; }
+h1, h2, h3 { color: #fff; margin: 0 0 .5rem; }
+a { color: var(--red2); }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 1rem 1.25rem; }
+.top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.brand { font-size: 1.5rem; font-weight: 800; color: #fff; text-decoration: none; letter-spacing: -.02em; }
+.brand span { color: var(--red2); }
+.hero { padding-block: 2.5rem 1.5rem; animation: rise .7s both; }
+.hero h1 { font-size: clamp(2.2rem, 7vw, 3.8rem); letter-spacing: -.035em; line-height: 1.05; }
+.hero p { font-size: 1.15rem; color: var(--muted); margin: 0; }
+.who { display: grid; line-height: 1.15; text-align: right; } .who small { color: var(--muted); }
+.actions, .filters, .tabs, .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.row { justify-content: space-between; }
 .tabs { border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
-.tabs a { padding: .7rem .9rem; text-decoration: none; color: #56617d; font-weight: 600; border-bottom: 3px solid transparent; }
-.tabs a.router-link-exact-active { color: var(--blue); border-color: var(--blue); }
-.filters input { flex: 1; min-width: 14rem; }
+.tabs a { padding: .75rem 1rem; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; transition: color .2s, border-color .2s; }
+.tabs a:hover { color: #fff; }
+.tabs a.router-link-exact-active { color: #fff; border-color: var(--red2); }
+.tabs a.accent { margin-left: auto; color: var(--red2); }
+.stats { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.stats div { flex: 1; min-width: 9rem; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem; color: var(--muted); backdrop-filter: blur(8px); }
+.stats strong { display: block; font-size: 1.8rem; color: #fff; }
+.how { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; margin-bottom: 1rem; backdrop-filter: blur(8px); }
+.how div { display: flex; gap: .6rem; align-items: center; flex: 1; min-width: 11rem; }
+.how b { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--red); color: #fff; }
+.filters { margin-bottom: 1rem; } .filters input { flex: 1; min-width: 14rem; }
+.month { margin: 1.5rem 0 .75rem; text-transform: capitalize; }
 .grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
-.box { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.25rem; }
-.card { display: flex; flex-direction: column; box-shadow: 0 8px 24px #1b2a6b12; transition: transform .2s, box-shadow .2s; }
-.card:hover { transform: translateY(-4px); box-shadow: 0 14px 32px #1b2a6b26; }
-.card h3 { margin: .8rem 0 0; font-size: 1.3rem; }
-.card .actions { margin-top: auto; padding-top: 1rem; }
-.date { margin: 0 0 .8rem; color: #56617d; }
-.date strong { font-size: 2.8rem; color: var(--blue); }
-.tag { align-self: flex-start; background: #fff1c7; border-radius: 99px; padding: .2rem .8rem; font-size: .85rem; font-weight: 600; }
-progress { width: 100%; height: .5rem; accent-color: var(--blue); }
-.ok { border-color: #1f8a4c; } .bad { border-color: #b3261e; color: #8c1d17; }
-input, select, textarea, button { font: inherit; padding: .65rem .95rem; border: 1px solid #cbd3e8; border-radius: 10px; background: #fff; }
-button { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; cursor: pointer; }
-button.plain { background: #fff; color: var(--blue); }
-button.gold { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.card, .panel, .empty, .alert { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.25rem; backdrop-filter: blur(10px); }
+.card { display: flex; flex-direction: column; gap: .35rem; box-shadow: 0 10px 30px #0006; transition: transform .25s, border-color .25s, box-shadow .25s; }
+.card:hover { transform: translateY(-5px); border-color: var(--red2); box-shadow: 0 16px 40px #d91f2e33; }
+.card h3 { font-size: 1.3rem; margin: .2rem 0; }
+.card p { margin: 0; } .card .actions { margin-top: auto; padding-top: .9rem; }
+.muted { color: var(--muted); }
+.date { display: flex; align-items: baseline; gap: .6rem; color: var(--muted); text-transform: capitalize; }
+.date strong { font-size: 2.6rem; color: #fff; line-height: 1; }
+.tag, .badge { display: inline-block; border-radius: 99px; padding: .15rem .75rem; font-size: .8rem; font-weight: 700; background: #ffffff1f; color: #fff; margin-right: .3rem; }
+.badge.hot { background: var(--red); } .badge.warn { background: #ffb020; color: #1a1000; } .badge.bad { background: #6b1017; } .badge.muted { background: #ffffff14; color: var(--muted); }
+.meter { height: .5rem; background: #ffffff22; border-radius: 99px; overflow: hidden; margin-top: .4rem; }
+.meter span { display: block; height: 100%; background: linear-gradient(90deg, var(--red), var(--red2)); border-radius: 99px; animation: grow 1s ease-out; }
+.attendees { background: #00000055; border-radius: 10px; padding: .6rem .9rem; margin-top: .5rem; } .attendees ul { margin: 0; padding-left: 1rem; }
+input, select, textarea, button, .btn { font: inherit; padding: .65rem .95rem; border-radius: 10px; border: 1px solid var(--line); background: #0d0709cc; color: var(--text); }
+select option { background: #1a0d11; }
+button, .btn { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; transition: transform .15s, background .2s; }
+button:hover:not(:disabled), .btn:hover { background: #ee2a3a; transform: translateY(-1px); }
+button.ghost { background: transparent; border-color: #ffffff55; } button.ghost:hover:not(:disabled) { background: #ffffff1a; }
+button.danger { color: #ff8a93; } .danger-solid { background: #a3121e; }
 button:disabled { opacity: .5; cursor: not-allowed; }
-:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-.overlay { position: fixed; inset: 0; background: #0b1440a6; backdrop-filter: blur(5px); display: grid; place-items: center; padding: 1rem; }
-.overlay form { width: min(28rem, 100%); max-height: 90vh; overflow: auto; box-sizing: border-box; }
-label { display: grid; gap: .3rem; margin-bottom: .8rem; font-weight: 600; }
-.fade-enter-active, .fade-leave-active { transition: opacity .15s; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-.field-error { display: block; min-height: 1.1rem; margin-bottom: .5rem; color: #b3261e; font-weight: 500; }
-[aria-invalid='true'] { border-color: #b3261e; background: #fff6f5; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+label { display: block; margin: .8rem 0 .3rem; font-weight: 600; } input, select, textarea { width: 100%; }
+.field-error { display: block; min-height: 1.1rem; color: #ff9aa2; font-weight: 600; }
+[aria-invalid='true'] { border-color: #ff6b76; background: #2a0d12; }
+.alert { border-color: #ff6b76; color: #ffd0d4; margin-block: .75rem; }
+.empty { text-align: center; padding: 2.5rem 1rem; } .bar { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+.skeleton { min-height: 14rem; animation: pulse 1.2s infinite; }
+.auth { max-width: 30rem; margin: 0 auto; } .auth form { display: flex; flex-direction: column; } .auth button[type=submit] { margin-top: .8rem; }
+.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: 1rem; } .segmented button { background: transparent; border-color: var(--line); } .segmented button.on { background: var(--red); border-color: var(--red); }
+.overlay { position: fixed; inset: 0; z-index: 20; background: #050203cc; backdrop-filter: blur(6px); display: grid; place-items: center; padding: 1rem; overflow: auto; }
+.panel { width: min(30rem, 100%); max-height: 92vh; overflow: auto; background: #140a0dee; animation: pop .25s both; } .panel.wide { width: min(52rem, 100%); }
+.split { display: grid; gap: 1.25rem; grid-template-columns: 1fr 15rem; } .preview { background: #00000055; border: 1px dashed #ffffff40; border-radius: 14px; padding: 1rem; align-self: start; } .preview h3 { overflow-wrap: anywhere; }
+.steps { display: flex; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1rem; flex-wrap: wrap; } .steps li { display: flex; gap: .4rem; align-items: center; color: var(--muted); } .steps span { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1px solid var(--line); transition: .3s; }
+.steps li.on { color: #fff; font-weight: 700; } .steps li.on span, .steps li.done span { background: var(--red); border-color: var(--red); } .hint { background: #ffffff12; border-radius: 10px; padding: .6rem .9rem; }
+.toast { position: fixed; z-index: 30; bottom: 1.25rem; left: 50%; translate: -50% 0; background: #1f7a45; color: #fff; padding: .8rem 1.3rem; border-radius: 12px; box-shadow: 0 10px 30px #000a; } .toast.bad { background: #a3121e; }
+.page-enter-active, .page-leave-active, .step-enter-active, .step-leave-active, .fade-enter-active, .fade-leave-active, .toast-enter-active, .toast-leave-active { transition: all .25s ease; }
+.page-enter-from { opacity: 0; transform: translateY(14px); } .page-leave-to { opacity: 0; transform: translateY(-8px); }
+.step-enter-from { opacity: 0; transform: translateX(18px); } .step-leave-to { opacity: 0; transform: translateX(-18px); }
+.fade-enter-from, .fade-leave-to { opacity: 0; } .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(20px); }
+.list-enter-active { transition: all .45s ease; transition-delay: calc(var(--i, 0) * 70ms); } .list-leave-active { transition: all .25s; position: absolute; } .list-enter-from { opacity: 0; transform: translateY(24px) scale(.97); } .list-leave-to { opacity: 0; transform: scale(.9); } .list-move { transition: transform .35s; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } } @keyframes pop { from { opacity: 0; transform: scale(.94); } } @keyframes grow { from { width: 0; } } @keyframes pulse { 50% { opacity: .4; } }
+@media (max-width: 40rem) { .split { grid-template-columns: 1fr; } .tabs a.accent { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>

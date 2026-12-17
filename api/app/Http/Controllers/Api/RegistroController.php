@@ -8,6 +8,13 @@ use Illuminate\Http\Request;
 
 class RegistroController extends Controller
 {
+    public function index(Request $request, Event $event)
+    {
+        abort_unless($event->puedeGestionar($request->user()), 403);
+
+        return $event->inscritos()->orderBy('name')->get(['users.id', 'name', 'email']);
+    }
+
     public function store(Request $request, Event $event)
     {
         $id = $request->user()->id;

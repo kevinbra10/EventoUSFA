@@ -29,4 +29,20 @@ class RegistroTest extends TestCase
         $this->postJson($url)->assertUnprocessable();
         $this->assertDatabaseCount('registros', 1);
     }
+
+    public function test_solo_quien_gestiona_ve_los_inscritos(): void
+    {
+        $crear = fn ($n) => \App\Models\User::create(['name' => $n, 'email' => "$n@example.com", 'password' => 'Practica123']);
+        $event = Event::create([
+            'title' => 'Taller', 'event_date' => '2030-01-15',
+            'lugar_id' => Lugar::create(['nombre' => 'Aula', 'capacidad' => 5])->id,
+            'categoria_id' => Categoria::create(['nombre' => 'Taller'])->id,
+        ]);
+        \Laravel\Sanctum\Sanctum::actingAs($crear('ana'));
+        $this->getJson("/api/events/{$event->id}/registros")->assertForbidden();
+        $admin = $crear('root');
+        $admin->darRol('administrador');
+        \Laravel\Sanctum\Sanctum::actingAs($admin);
+        $this->getJson("/api/events/{$event->id}/registros")->assertOk();
+    }
 }
